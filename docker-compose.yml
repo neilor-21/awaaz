@@ -1,0 +1,12 @@
+services:
+  web:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - SARVAM_API_KEY=
+      - GEMINI_API_KEY=
+      - GROQ_API_KEY=
+      - SUPABASE_URL=
+      - SUPABASE_ANON_KEY=
