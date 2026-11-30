@@ -1,36 +1,16 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Awaaz — Voice-First Civic Grievance Filing
 
-## Getting Started
+**Awaaz** helps citizens—especially low-literacy, elderly, and first-time smartphone users—file civic complaints in their own language by speaking instead of filling out complex English forms.
 
-First, run the development server:
+> *"You can file this yourself. No agent is needed."*
 
+## Key Features
+- **Multilingual Voice-First Flow:** Supports **English, Hindi (हिन्दी), Tamil (தமிழ்), Bengali (বাংলা)**, and **Hinglish** code-switching.
+- **Zero-Key Offline/Demo Mode:** Boots and runs end-to-end with **no `.env` file** using browser Web Speech API, deterministic extraction fallback, and seeded in-memory + `localStorage` cases.
+- **3-Question Clarification Loop:** Asks at most 3 short spoken questions for missing fields (location, duration, urgency) and reads back the structured case card for voice/tap confirmation.
+- **Safety & Escalation:** Detects emergency phrases (fire, medical, violence) to immediately display **112** emergency call actions; flags low-confidence or ambiguous cases for human review.
+- **Case Tracking & Admin Dashboard:** Generates a spoken Case ID (`AWZ-2026-XXXXXX`), 4-step status timeline, post-resolution confirmation (`"Was your problem fixed?"`), and a filterable Admin Queue (`/admin`).
+
+## Quick Start (One-Command Docker)
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+docker compose up --build

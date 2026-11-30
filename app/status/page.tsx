@@ -8,12 +8,17 @@ import { LANGUAGES } from "@/lib/i18n";
 import { speakText } from "@/lib/speech";
 
 const STEPS = ["received", "assigned", "in_progress", "resolved"] as const;
+type CaseWithPhone = CaseRecord & { phone?: string };
 
 function StatusContent() {
   const params = useSearchParams();
   const [code, setCode] = useState(params.get("code") || "");
+  const [phone, setPhone] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return localStorage.getItem("awaaz_phone") || "";
+  });
   const [record, setRecord] = useState<CaseRecord | null>(null);
-  const [myCases] = useState<CaseRecord[]>(() => {
+  const [myCases] = useState<CaseWithPhone[]>(() => {
     if (typeof window === "undefined") return [];
     try {
       return JSON.parse(localStorage.getItem("awaaz_my_cases") || "[]");
@@ -23,6 +28,15 @@ function StatusContent() {
   });
   const [error, setError] = useState("");
   const [closureMsg, setClosureMsg] = useState("");
+
+  function handlePhoneChange(val: string) {
+    setPhone(val);
+    localStorage.setItem("awaaz_phone", val);
+  }
+
+  const filteredMyCases = phone.trim()
+    ? myCases.filter((c) => (c.phone || "").trim() === phone.trim())
+    : myCases;
 
   useEffect(() => {
     const initial = params.get("code");
@@ -110,6 +124,19 @@ function StatusContent() {
         </div>
 
         <div className="awaaz-card p-5 space-y-4">
+          <div className="space-y-1">
+            <label className="text-[11px] font-black uppercase text-slate-600">
+              Your Mobile Number (to filter your complaints)
+            </label>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => handlePhoneChange(e.target.value)}
+              placeholder="e.g. 9876543210"
+              className="w-full p-2.5 border-2 border-black text-sm font-bold bg-white"
+            />
+          </div>
+
           <div className="flex gap-2">
             <input
               type="text"
@@ -139,10 +166,10 @@ function StatusContent() {
             ))}
           </div>
 
-          {myCases.length > 0 && (
+          {filteredMyCases.length > 0 && (
             <div className="pt-2 border-t-2 border-black space-y-1.5">
               <p className="text-xs font-black uppercase">My Complaints</p>
-              {myCases.slice(0, 3).map((c) => (
+              {filteredMyCases.slice(0, 3).map((c) => (
                 <button
                   key={c.case_code}
                   onClick={() => {
@@ -207,7 +234,6 @@ function StatusContent() {
           </div>
         )}
 
-        {/* Screen 9: Deep Navy Resolution Feedback */}
         {record && record.status === "resolved" && (
           <div className="awaaz-card-dark p-5 space-y-3">
             <p className="text-xs font-bold uppercase text-slate-300">✓ CASE {record.case_code}</p>

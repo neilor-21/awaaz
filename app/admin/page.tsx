@@ -2,16 +2,22 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import type { CaseRecord } from "@/lib/db";
 import { CATEGORIES, type CaseStatus } from "@/lib/taxonomy";
 
 export default function AdminPage() {
+  const [unlocked, setUnlocked] = useState(false);
+  const [passcode, setPasscode] = useState("");
+  const [authError, setAuthError] = useState("");
+
   const [cases, setCases] = useState<CaseRecord[]>([]);
   const [department, setDepartment] = useState("all");
   const [urgency, setUrgency] = useState("all");
   const [status, setStatus] = useState("all");
 
   useEffect(() => {
+    if (!unlocked) return;
     let cancelled = false;
 
     async function fetchCases() {
@@ -31,7 +37,7 @@ export default function AdminPage() {
     return () => {
       cancelled = true;
     };
-  }, [department, urgency, status]);
+  }, [unlocked, department, urgency, status]);
 
   async function advanceStatus(c: CaseRecord, nextStatus: CaseStatus) {
     await fetch("/api/cases", {
@@ -50,6 +56,39 @@ export default function AdminPage() {
     }
   }
 
+  if (!unlocked) {
+    return (
+      <div className="min-h-screen bg-[#f6f7f9] text-[#0b162c] flex items-center justify-center px-4">
+        <div className="awaaz-card p-6 w-full max-w-sm space-y-4">
+          <h1 className="text-2xl font-black">Officer Login</h1>
+          <p className="text-xs font-bold text-slate-600">
+            Enter officer passcode to view all citizen complaints. (Demo passcode: <code>awaaz2026</code>)
+          </p>
+          <input
+            type="password"
+            value={passcode}
+            onChange={(e) => setPasscode(e.target.value)}
+            placeholder="Enter passcode"
+            className="w-full p-3 border-2 border-black text-sm font-bold bg-white"
+          />
+          {authError && <p className="text-xs font-bold text-red-700">{authError}</p>}
+          <button
+            onClick={() => {
+              if (passcode === "awaaz2026") setUnlocked(true);
+              else setAuthError("Incorrect passcode. Try awaaz2026.");
+            }}
+            className="awaaz-btn w-full py-3 bg-[#f5a623] text-black text-sm"
+          >
+            Unlock Dashboard
+          </button>
+          <Link href="/" className="block text-center text-xs font-bold underline">
+            ← Back to Citizen View
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   const departments = Array.from(new Set(CATEGORIES.map((c) => c.department)));
   const pendingCount = cases.filter((c) => c.status !== "resolved").length;
   const resolvedCount = cases.filter((c) => c.status === "resolved").length;
@@ -60,9 +99,7 @@ export default function AdminPage() {
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <span className="w-9 h-9 bg-[#0b162c] text-white flex items-center justify-center border-2 border-black">
-              🎤
-            </span>
+            <Image src="/logo.png" alt="Awaaz" className="h-9 w-auto object-contain" width={36} height={36} />
             <h1 className="text-2xl font-black">Awaaz · Case Dashboard</h1>
           </div>
           <Link href="/" className="awaaz-btn px-4 py-2 bg-white text-black text-xs">
