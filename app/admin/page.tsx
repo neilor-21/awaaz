@@ -51,27 +51,49 @@ export default function AdminPage() {
   }
 
   const departments = Array.from(new Set(CATEGORIES.map((c) => c.department)));
+  const pendingCount = cases.filter((c) => c.status !== "resolved").length;
+  const resolvedCount = cases.filter((c) => c.status === "resolved").length;
+  const reviewCount = cases.filter((c) => c.needs_human_review).length;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 px-4 py-6">
-      <div className="max-w-4xl mx-auto space-y-5">
+    <div className="min-h-screen bg-[#f6f7f9] text-[#0b162c] px-4 py-6">
+      <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-extrabold text-teal-900">Awaaz Admin Dashboard</h1>
-            <p className="text-sm text-slate-600">Grievance queue by department, urgency, and status</p>
+          <div className="flex items-center gap-3">
+            <span className="w-9 h-9 bg-[#0b162c] text-white flex items-center justify-center border-2 border-black">
+              🎤
+            </span>
+            <h1 className="text-2xl font-black">Awaaz · Case Dashboard</h1>
           </div>
-          <Link href="/" className="px-4 py-2 rounded-xl bg-teal-800 text-white text-sm font-bold">
+          <Link href="/" className="awaaz-btn px-4 py-2 bg-white text-black text-xs">
             ← Citizen View
           </Link>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {/* 5 KPI Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          {[
+            { num: cases.length, label: "Total cases" },
+            { num: pendingCount, label: "Pending" },
+            { num: resolvedCount, label: "Resolved" },
+            { num: "3 h 20 min", label: "Avg. first response" },
+            { num: reviewCount, label: "Needs human review" },
+          ].map((kpi) => (
+            <div key={kpi.label} className="awaaz-card p-3.5">
+              <p className="text-2xl font-black">{kpi.num}</p>
+              <p className="text-xs font-bold text-slate-600">{kpi.label}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Filters */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <select
             value={department}
             onChange={(e) => setDepartment(e.target.value)}
-            className="p-2.5 rounded-xl border border-slate-300 text-sm"
+            className="awaaz-card p-2.5 text-sm font-bold"
           >
-            <option value="all">All Departments</option>
+            <option value="all">Department: All</option>
             {departments.map((d) => (
               <option key={d} value={d}>{d}</option>
             ))}
@@ -80,9 +102,9 @@ export default function AdminPage() {
           <select
             value={urgency}
             onChange={(e) => setUrgency(e.target.value)}
-            className="p-2.5 rounded-xl border border-slate-300 text-sm"
+            className="awaaz-card p-2.5 text-sm font-bold"
           >
-            <option value="all">All Urgencies</option>
+            <option value="all">Urgency: All</option>
             <option value="low">Low</option>
             <option value="medium">Medium</option>
             <option value="high">High</option>
@@ -92,9 +114,9 @@ export default function AdminPage() {
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value)}
-            className="p-2.5 rounded-xl border border-slate-300 text-sm"
+            className="awaaz-card p-2.5 text-sm font-bold"
           >
-            <option value="all">All Statuses</option>
+            <option value="all">Status: All</option>
             <option value="received">Received</option>
             <option value="assigned">Assigned</option>
             <option value="in_progress">In Progress</option>
@@ -103,61 +125,81 @@ export default function AdminPage() {
           </select>
         </div>
 
-        <div className="space-y-3">
-          {cases.map((c) => (
-            <div key={c.case_code} className="bg-white p-4 rounded-2xl border border-slate-200 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono font-extrabold text-teal-900">{c.case_code}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-xs font-bold uppercase">
-                    {c.urgency}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-teal-100 text-teal-900 text-xs font-bold uppercase">
-                    {c.status.replace("_", " ")}
-                  </span>
-                  {c.needs_human_review && (
-                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-bold">
-                      Human Review
+        {/* Cases Table */}
+        <div className="awaaz-card overflow-x-auto">
+          <table className="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr className="border-b-2 border-black bg-slate-100 text-xs font-black uppercase">
+                <th className="p-3">Case ID</th>
+                <th className="p-3">Category</th>
+                <th className="p-3">Location</th>
+                <th className="p-3">Lang</th>
+                <th className="p-3">Urgency</th>
+                <th className="p-3">Status</th>
+                <th className="p-3">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cases.map((c) => (
+                <tr
+                  key={c.case_code}
+                  className={`border-b border-slate-300 ${
+                    c.emergency || c.urgency === "emergency" ? "bg-[#fee2e2]" : ""
+                  }`}
+                >
+                  <td className="p-3 font-mono font-black">{c.case_code}</td>
+                  <td className="p-3 font-bold">{c.category.replace("_", " ")}</td>
+                  <td className="p-3">{c.location}</td>
+                  <td className="p-3 uppercase font-bold">{c.language}</td>
+                  <td className="p-3">
+                    <span className="px-2 py-0.5 border-2 border-black bg-white text-xs font-black uppercase">
+                      {c.urgency}
                     </span>
-                  )}
-                </div>
-                <span className="text-xs text-slate-500">Lang: {c.language.toUpperCase()}</span>
-              </div>
-
-              <p className="text-sm font-semibold text-slate-800">{c.department} — {c.location}</p>
-              <p className="text-sm text-slate-600">“{c.transcript}”</p>
-
-              <div className="flex gap-2 pt-1">
-                {c.status === "received" && (
-                  <button
-                    onClick={() => advanceStatus(c, "assigned")}
-                    className="px-3 py-1.5 rounded-lg bg-teal-800 text-white text-xs font-bold"
-                  >
-                    Mark Assigned
-                  </button>
-                )}
-                {c.status === "assigned" && (
-                  <button
-                    onClick={() => advanceStatus(c, "in_progress")}
-                    className="px-3 py-1.5 rounded-lg bg-teal-800 text-white text-xs font-bold"
-                  >
-                    Mark In Progress
-                  </button>
-                )}
-                {c.status === "in_progress" && (
-                  <button
-                    onClick={() => advanceStatus(c, "resolved")}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold"
-                  >
-                    Mark Resolved
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-          {cases.length === 0 && (
-            <p className="text-center text-slate-500 py-8">No cases match these filters.</p>
-          )}
+                  </td>
+                  <td className="p-3">
+                    <span
+                      className={`px-2 py-0.5 border-2 border-black text-xs font-black uppercase ${
+                        c.status === "resolved"
+                          ? "bg-[#dcfce7]"
+                          : c.needs_human_review
+                          ? "bg-[#fef3c7]"
+                          : "bg-white"
+                      }`}
+                    >
+                      {c.needs_human_review ? "Needs Human Review" : c.status.replace("_", " ")}
+                    </span>
+                  </td>
+                  <td className="p-3">
+                    {c.status === "received" && (
+                      <button
+                        onClick={() => advanceStatus(c, "assigned")}
+                        className="awaaz-btn px-2.5 py-1 bg-[#f5a623] text-black text-[10px]"
+                      >
+                        Assign
+                      </button>
+                    )}
+                    {c.status === "assigned" && (
+                      <button
+                        onClick={() => advanceStatus(c, "in_progress")}
+                        className="awaaz-btn px-2.5 py-1 bg-[#f5a623] text-black text-[10px]"
+                      >
+                        In Progress
+                      </button>
+                    )}
+                    {c.status === "in_progress" && (
+                      <button
+                        onClick={() => advanceStatus(c, "resolved")}
+                        className="awaaz-btn px-2.5 py-1 bg-[#86efac] text-black text-[10px]"
+                      >
+                        Resolve
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {cases.length === 0 && <p className="text-center p-6 font-bold">No cases match these filters.</p>}
         </div>
       </div>
     </div>

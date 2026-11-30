@@ -37,9 +37,6 @@ function StatusContent() {
         setRecord(c);
         const speechLang = LANGUAGES[c.language]?.speechLang || "en-IN";
         speakText(`Case ${c.case_code} is currently ${c.status.replace("_", " ")} with ${c.department}.`, speechLang);
-        if (c.status === "resolved") {
-          speakText(LANGUAGES[c.language]?.closureQuestion || "Was your problem fixed? Say yes or no.", speechLang);
-        }
       }
     }
 
@@ -75,13 +72,13 @@ function StatusContent() {
     }
 
     setRecord(null);
-    setError(`No complaint found with ID "${clean}". Check the code and try again.`);
+    setError(`No complaint found with ID "${clean}".`);
   }
 
   async function handleClosure(fixed: boolean) {
     if (!record) return;
     if (fixed) {
-      setClosureMsg("Thank you for confirming. Your complaint remains closed.");
+      setClosureMsg("Thank you! Your complaint remains closed.");
       speakText("Thank you for confirming.", LANGUAGES[record.language]?.speechLang || "en-IN");
       return;
     }
@@ -91,46 +88,43 @@ function StatusContent() {
       body: JSON.stringify({
         case_code: record.case_code,
         status: "reopened",
-        note: "Citizen reported issue not fixed; reopened and escalated to human reviewer",
+        note: "Citizen reported issue not fixed; reopened and escalated",
       }),
     });
     if (res.ok) {
       const data = await res.json();
       setRecord(data.case);
-      setClosureMsg("Case reopened and escalated to a human reviewer.");
+      setClosureMsg("We have reopened this case and escalated it.");
       speakText("Your case has been reopened and escalated.", LANGUAGES[record.language]?.speechLang || "en-IN");
     }
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center px-4 py-6">
+    <div className="min-h-screen bg-[#f6f7f9] text-[#0b162c] flex flex-col items-center px-4 py-6">
       <div className="w-full max-w-md space-y-5">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-extrabold text-teal-900">Check Status</h1>
-          <Link href="/" className="text-sm font-bold text-teal-800 underline">
+          <h1 className="text-2xl font-black">Check your case</h1>
+          <Link href="/" className="awaaz-btn bg-white px-3 py-1.5 text-xs">
             ← Home
           </Link>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <div className="awaaz-card p-5 space-y-4">
           <div className="flex gap-2">
             <input
               type="text"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="Enter Case ID (e.g. AWZ-2026-000101)"
-              className="flex-1 p-3 rounded-xl border-2 border-slate-300 text-base font-mono"
+              placeholder="AWZ-2026-000101"
+              className="flex-1 p-3 border-2 border-black text-sm font-mono font-bold bg-white"
             />
-            <button
-              onClick={() => lookupCase(code)}
-              className="px-4 py-3 rounded-xl bg-teal-800 text-white font-bold"
-            >
+            <button onClick={() => lookupCase(code)} className="awaaz-btn px-4 py-3 bg-[#f5a623] text-black text-xs">
               Check
             </button>
           </div>
 
           <div className="flex flex-wrap gap-2 text-xs">
-            <span className="text-slate-500 self-center">Try demo IDs:</span>
+            <span className="font-bold text-slate-600 self-center">Demo IDs:</span>
             {["AWZ-2026-000101", "AWZ-2026-000103"].map((id) => (
               <button
                 key={id}
@@ -138,7 +132,7 @@ function StatusContent() {
                   setCode(id);
                   lookupCase(id);
                 }}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-mono font-semibold"
+                className="px-2.5 py-1 border-2 border-black bg-slate-100 font-mono font-bold"
               >
                 {id}
               </button>
@@ -146,8 +140,8 @@ function StatusContent() {
           </div>
 
           {myCases.length > 0 && (
-            <div className="pt-2 border-t border-slate-100 space-y-1.5">
-              <p className="text-xs font-bold text-slate-600 uppercase">My Complaints</p>
+            <div className="pt-2 border-t-2 border-black space-y-1.5">
+              <p className="text-xs font-black uppercase">My Complaints</p>
               {myCases.slice(0, 3).map((c) => (
                 <button
                   key={c.case_code}
@@ -155,7 +149,7 @@ function StatusContent() {
                     setCode(c.case_code);
                     lookupCase(c.case_code);
                   }}
-                  className="w-full text-left p-2 rounded-lg bg-teal-50 text-teal-950 text-sm font-semibold"
+                  className="w-full text-left p-2 border-2 border-black bg-[#ecfdf5] text-xs font-bold"
                 >
                   {c.case_code} — {c.department}
                 </button>
@@ -163,76 +157,72 @@ function StatusContent() {
             </div>
           )}
 
-          {error && <p className="p-3 rounded-xl bg-red-50 text-red-800 text-sm font-medium">{error}</p>}
+          {error && <p className="p-3 border-2 border-black bg-[#fee2e2] text-xs font-bold">{error}</p>}
         </div>
 
         {record && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-            <div className="flex justify-between items-start">
+          <div className="awaaz-card p-5 space-y-4">
+            <div className="flex justify-between items-center border-b-2 border-black pb-3">
               <div>
-                <p className="text-xs text-slate-500">Case ID</p>
-                <h2 className="text-xl font-extrabold font-mono text-teal-900">{record.case_code}</h2>
+                <p className="text-[11px] font-bold uppercase text-slate-500">Case ID</p>
+                <h2 className="text-xl font-black font-mono">{record.case_code}</h2>
               </div>
-              <span className="px-3 py-1 rounded-full bg-teal-100 text-teal-900 text-xs font-bold uppercase">
+              <span className="px-3 py-1 border-2 border-black bg-[#fef3c7] text-xs font-black uppercase">
                 {record.status.replace("_", " ")}
               </span>
             </div>
 
-            <div className="text-sm space-y-1 text-slate-700">
-              <p><strong>Department:</strong> {record.department}</p>
-              <p><strong>Location:</strong> {record.location}</p>
-              <p><strong>Urgency:</strong> {record.urgency}</p>
+            <div className="text-xs space-y-1 font-bold">
+              <p>Department: {record.department}</p>
+              <p>Location: {record.location}</p>
+              <p>Urgency: {record.urgency.toUpperCase()}</p>
             </div>
 
-            <div className="pt-2 space-y-2">
-              <p className="text-xs font-bold uppercase text-slate-500">Timeline</p>
+            <div className="space-y-2">
               {STEPS.map((st) => {
                 const ev = record.events.find((e) => e.status === st);
                 return (
                   <div
                     key={st}
-                    className={`p-2.5 rounded-xl border ${
-                      ev ? "border-emerald-500 bg-emerald-50" : "border-slate-200 bg-slate-50 opacity-60"
-                    }`}
+                    className={`p-2.5 border-2 border-black ${ev ? "bg-[#ecfdf5]" : "bg-slate-100 opacity-60"}`}
                   >
-                    <p className="font-bold text-sm capitalize">{st.replace("_", " ")}</p>
-                    {ev && <p className="text-xs text-slate-600">{ev.note}</p>}
+                    <p className="font-black text-xs uppercase">{st.replace("_", " ")}</p>
+                    {ev && <p className="text-xs font-medium">{ev.note}</p>}
                   </div>
                 );
               })}
-              {record.status === "reopened" && (
-                <div className="p-2.5 rounded-xl border-2 border-red-500 bg-red-50">
-                  <p className="font-bold text-sm text-red-900">Reopened &amp; Escalated</p>
-                  <p className="text-xs text-red-800">Flagged for human reviewer follow-up.</p>
-                </div>
-              )}
             </div>
 
-            {record.status === "resolved" && (
-              <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 space-y-3">
-                <p className="font-bold text-amber-950">
-                  {LANGUAGES[record.language]?.closureQuestion || "Was your problem fixed? Say yes or no."}
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() => handleClosure(true)}
-                    className="py-2.5 rounded-xl bg-emerald-700 text-white font-bold"
-                  >
-                    Yes, Fixed
-                  </button>
-                  <button
-                    onClick={() => handleClosure(false)}
-                    className="py-2.5 rounded-xl bg-red-600 text-white font-bold"
-                  >
-                    No, Reopen
-                  </button>
-                </div>
-              </div>
-            )}
+            <button
+              onClick={() =>
+                speakText(
+                  `Case ${record.case_code} is ${record.status.replace("_", " ")} with ${record.department}.`,
+                  LANGUAGES[record.language]?.speechLang || "en-IN"
+                )
+              }
+              className="awaaz-btn w-full py-3 bg-[#f5a623] text-black text-sm"
+            >
+              🔊 Hear Status
+            </button>
+          </div>
+        )}
 
-            {closureMsg && (
-              <p className="p-3 rounded-xl bg-slate-100 text-sm font-semibold text-slate-800">{closureMsg}</p>
-            )}
+        {/* Screen 9: Deep Navy Resolution Feedback */}
+        {record && record.status === "resolved" && (
+          <div className="awaaz-card-dark p-5 space-y-3">
+            <p className="text-xs font-bold uppercase text-slate-300">✓ CASE {record.case_code}</p>
+            <h3 className="text-2xl font-black">
+              {LANGUAGES[record.language]?.closureQuestion || "Was your problem fixed?"}
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              <button onClick={() => handleClosure(true)} className="awaaz-btn py-3 bg-[#86efac] text-black text-sm">
+                ✓ YES
+              </button>
+              <button onClick={() => handleClosure(false)} className="awaaz-btn py-3 bg-[#1e293b] text-white text-sm">
+                ✕ NO
+              </button>
+            </div>
+            {closureMsg && <p className="text-xs font-bold text-[#fde68a]">{closureMsg}</p>}
           </div>
         )}
       </div>
@@ -242,7 +232,7 @@ function StatusContent() {
 
 export default function StatusPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-center">Loading status...</div>}>
+    <Suspense fallback={<div className="p-6 text-center font-bold">Loading status...</div>}>
       <StatusContent />
     </Suspense>
   );

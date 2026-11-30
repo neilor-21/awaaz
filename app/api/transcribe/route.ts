@@ -39,7 +39,8 @@ export async function POST(req: NextRequest) {
       try {
         const sarvamForm = new FormData();
         sarvamForm.append("file", file, "recording.webm");
-        sarvamForm.append("model", "saaras:v2");
+        sarvamForm.append("model", "saaras:v4");
+        sarvamForm.append("mode", "transcribe");
         if (langMap[language]) {
           sarvamForm.append("language_code", langMap[language]);
         }

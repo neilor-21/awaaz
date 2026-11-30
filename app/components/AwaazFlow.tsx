@@ -6,7 +6,7 @@ import { LANGUAGES } from "@/lib/i18n";
 import { DEMO_SAMPLES, type LanguageCode, type Urgency } from "@/lib/taxonomy";
 import { speakCaseCode, speakText } from "@/lib/speech";
 
-type Step = "home" | "recording" | "clarify" | "review" | "created" | "emergency";
+type Step = "home" | "recording" | "loading" | "clarify" | "review" | "created" | "emergency";
 
 interface DraftCase {
   transcript: string;
@@ -37,7 +37,6 @@ export default function AwaazFlow() {
   const [questionsAsked, setQuestionsAsked] = useState(0);
   const [clarifyAnswer, setClarifyAnswer] = useState("");
   const [createdCode, setCreatedCode] = useState("");
-  const [loading, setLoading] = useState(false);
 
   const mediaRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -87,7 +86,6 @@ export default function AwaazFlow() {
       mediaRef.current = recorder;
       setIsRecording(true);
 
-      // Browser Web Speech live transcript fallback
       const SpeechRec =
         (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
           .SpeechRecognition ||
@@ -125,7 +123,6 @@ export default function AwaazFlow() {
         });
       }, 1000);
 
-      // 5-second silence prompt
       silenceRef.current = setTimeout(() => {
         setTranscript((curr) => {
           if (!curr.trim()) {
@@ -136,14 +133,14 @@ export default function AwaazFlow() {
         });
       }, 5000);
     } catch {
-      setMicError("Microphone permission denied or unavailable. Use 'Type Instead' or try a Demo Sample below.");
+      setMicError("Microphone permission denied or unavailable. Use 'Type Instead' or try a Demo Sample.");
       setShowTypeBox(true);
     }
   }
 
   async function finishRecording() {
     stopMedia();
-    setLoading(true);
+    setStep("loading");
     let finalTranscript = transcript.trim();
 
     if (chunksRef.current.length > 0) {
@@ -162,7 +159,7 @@ export default function AwaazFlow() {
     }
 
     if (!finalTranscript) {
-      setLoading(false);
+      setStep("recording");
       setStatusNote(t.lowConfidence);
       speakText(t.lowConfidence, t.speechLang);
       setShowTypeBox(true);
@@ -173,7 +170,7 @@ export default function AwaazFlow() {
   }
 
   async function runExtraction(textToAnalyze: string) {
-    setLoading(true);
+    setStep("loading");
     setTranscript(textToAnalyze);
     try {
       const res = await fetch("/api/extract", {
@@ -193,17 +190,13 @@ export default function AwaazFlow() {
         setStep("clarify");
         const firstField = nextDraft.missing_fields[0];
         const q =
-          firstField === "location"
-            ? t.askLocation
-            : firstField === "duration"
-            ? t.askDuration
-            : t.askUrgency;
+          firstField === "location" ? t.askLocation : firstField === "duration" ? t.askDuration : t.askUrgency;
         speakText(q, t.speechLang);
       } else {
         goToReview(nextDraft);
       }
-    } finally {
-      setLoading(false);
+    } catch {
+      setStep("home");
     }
   }
 
@@ -223,11 +216,7 @@ export default function AwaazFlow() {
     if (updated.missing_fields.length > 0 && nextCount < 3) {
       const nextField = updated.missing_fields[0];
       const q =
-        nextField === "location"
-          ? t.askLocation
-          : nextField === "duration"
-          ? t.askDuration
-          : t.askUrgency;
+        nextField === "location" ? t.askLocation : nextField === "duration" ? t.askDuration : t.askUrgency;
       speakText(q, t.speechLang);
     } else {
       goToReview(updated);
@@ -236,277 +225,321 @@ export default function AwaazFlow() {
 
   function goToReview(d: DraftCase) {
     setStep("review");
-    const summary = `${d.category_label} at ${d.location || "unspecified location"} for ${d.duration || "unspecified time"}. Department: ${d.department}. ${t.confirmPrompt}`;
+    const summary = `${d.category_label} at ${d.location || "unspecified location"} for ${
+      d.duration || "unspecified time"
+    }. Department: ${d.department}. ${t.confirmPrompt}`;
     speakText(summary, t.speechLang);
   }
 
   async function confirmAndCreateCase() {
     if (!draft) return;
-    setLoading(true);
-    try {
-      const res = await fetch("/api/cases", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...draft, language: lang }),
-      });
-      const data = await res.json();
-      const code = data.case.case_code;
-      setCreatedCode(code);
+    setStep("loading");
+    const res = await fetch("/api/cases", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...draft, language: lang }),
+    });
+    const data = await res.json();
+    const code = data.case.case_code;
+    setCreatedCode(code);
 
-      // Save to localStorage for "My complaint" quick lookup
-      const prev = JSON.parse(localStorage.getItem("awaaz_my_cases") || "[]");
-      localStorage.setItem("awaaz_my_cases", JSON.stringify([data.case, ...prev]));
+    const prev = JSON.parse(localStorage.getItem("awaaz_my_cases") || "[]");
+    localStorage.setItem("awaaz_my_cases", JSON.stringify([data.case, ...prev]));
 
-      setStep("created");
-      speakCaseCode(code, t.speechLang);
-    } finally {
-      setLoading(false);
-    }
+    setStep("created");
+    speakCaseCode(code, t.speechLang);
   }
 
+  const elapsed = 60 - secondsLeft;
+  const formattedTimer = `00:${String(elapsed).padStart(2, "0")}`;
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center px-4 py-6">
-      <div className="w-full max-w-md space-y-5">
-        {/* Header + Language Switcher */}
-        <header className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-extrabold text-teal-900 tracking-tight">Awaaz</h1>
-            <p className="text-xs text-slate-600">{t.noMiddleman}</p>
-          </div>
-          <div className="flex gap-1.5 flex-wrap justify-end">
+    <div className="min-h-screen bg-[#f6f7f9] text-[#0b162c] flex flex-col items-center px-4 py-6">
+      <div className="w-full max-w-4xl space-y-6">
+        {/* Top Navigation Bar */}
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <button onClick={() => setStep("home")} className="flex items-center gap-2.5 text-left">
+            <span className="w-9 h-9 bg-[#0b162c] text-white flex items-center justify-center font-black text-lg border-2 border-black">
+              🎤
+            </span>
+            <span className="text-2xl font-black tracking-tight text-[#0b162c]">Awaaz</span>
+          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
             {(Object.keys(LANGUAGES) as LanguageCode[]).map((code) => (
               <button
                 key={code}
                 onClick={() => handleLangChange(code)}
-                className={`px-2.5 py-1.5 rounded-lg text-sm font-semibold border ${
-                  lang === code
-                    ? "bg-teal-800 text-white border-teal-800"
-                    : "bg-white text-slate-800 border-slate-300"
+                className={`awaaz-btn px-3 py-1.5 text-xs ${
+                  lang === code ? "bg-[#0b162c] text-white" : "bg-white text-[#0b162c]"
                 }`}
               >
-                {LANGUAGES[code].nativeLabel}
+                {lang === code ? `✓ ${LANGUAGES[code].nativeLabel}` : LANGUAGES[code].nativeLabel}
               </button>
             ))}
+            <a
+              href="tel:112"
+              className="awaaz-btn px-3 py-1.5 text-xs bg-[#991b1b] text-white"
+            >
+              📞 EMERGENCY: CALL 112
+            </a>
           </div>
         </header>
 
-        {/* STEP: HOME */}
+        {/* STEP 1 & 2: HOME */}
         {step === "home" && (
-          <main className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-6 text-center">
-            <p className="text-lg font-medium text-slate-800">{t.greeting}</p>
-            <p className="text-xs text-slate-500">
-              Your voice may be processed to create this complaint. You can delete or edit before submitting.
-            </p>
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+              {/* Left Column */}
+              <div className="space-y-4">
+                <h1 className="text-4xl font-black leading-tight text-[#0b162c]">
+                  What do you need help with?
+                </h1>
+                <p className="text-lg font-bold text-[#0b162c]">{t.greeting}</p>
+                <p className="text-sm text-slate-700 font-medium">
+                  Speak your complaint. We&apos;ll take it forward.
+                </p>
 
-            <button
-              onClick={startRecording}
-              className="w-full py-6 rounded-2xl bg-teal-800 hover:bg-teal-900 text-white text-xl font-bold shadow-md active:scale-95 transition"
-            >
-              🎤 {t.speakBtn}
-            </button>
+                <div className="flex flex-col gap-3 pt-2 max-w-xs">
+                  <Link href="/status" className="awaaz-btn bg-white text-[#0b162c] py-3 px-4 text-sm text-center">
+                    🔍 {t.checkStatusBtn}
+                  </Link>
+                  <Link href="/admin" className="awaaz-btn bg-white text-[#0b162c] py-3 px-4 text-sm text-center">
+                    📋 ADMIN DASHBOARD
+                  </Link>
+                </div>
+              </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <Link
-                href="/status"
-                className="py-3 px-4 rounded-xl border-2 border-teal-800 text-teal-900 font-bold text-center"
-              >
-                {t.checkStatusBtn}
-              </Link>
-              <Link
-                href="/admin"
-                className="py-3 px-4 rounded-xl border border-slate-300 text-slate-700 font-semibold text-center"
-              >
-                Admin View
-              </Link>
+              {/* Right Column: Big Amber Speak Card */}
+              <div className="awaaz-card p-8 flex flex-col items-center text-center space-y-5">
+                <button
+                  onClick={startRecording}
+                  className="awaaz-btn w-44 h-44 bg-[#f5a623] text-[#0b162c] flex flex-col items-center justify-center gap-2"
+                >
+                  <span className="text-4xl">🎤</span>
+                  <span className="text-lg font-black">SPEAK</span>
+                </button>
+                <p className="font-bold text-base">Tap and speak your complaint</p>
+                <button
+                  onClick={() => {
+                    setStep("recording");
+                    setShowTypeBox(true);
+                  }}
+                  className="awaaz-btn bg-white text-[#0b162c] px-5 py-2.5 text-sm"
+                >
+                  T {t.typeInsteadBtn}
+                </button>
+                <p className="text-[11px] text-slate-500">
+                  Your voice may be processed to create this complaint.
+                </p>
+              </div>
             </div>
 
-            {/* Demo Mode Samples */}
-            <div className="pt-4 border-t border-slate-200 text-left space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-amber-700">
-                Demo Mode (3 Sample Complaints)
-              </p>
-              {DEMO_SAMPLES.map((sample) => (
-                <button
-                  key={sample.id}
-                  onClick={() => {
-                    setLang(sample.language);
-                    runExtraction(sample.transcript);
-                  }}
-                  className="w-full text-left p-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-sm font-medium text-slate-800"
-                >
-                  ▶ {sample.label}
-                </button>
+            {/* 3-Step Bar */}
+            <div className="grid grid-cols-3 gap-4">
+              {[
+                { num: "1", title: "Speak", icon: "🎤" },
+                { num: "2", title: "Confirm", icon: "✓" },
+                { num: "3", title: "Track", icon: "🔍" },
+              ].map((item) => (
+                <div key={item.num} className="awaaz-card p-4 space-y-2">
+                  <span className="inline-flex w-7 h-7 rounded-full bg-[#0b162c] text-white text-xs font-black items-center justify-center">
+                    {item.num}
+                  </span>
+                  <p className="font-black text-base">{item.title}</p>
+                  <p className="text-sm">{item.icon}</p>
+                </div>
               ))}
             </div>
-          </main>
-        )}
 
-        {/* STEP: RECORDING */}
-        {step === "recording" && (
-          <main className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-5">
-            <div className="flex justify-between items-center">
-              <span className="text-sm font-bold text-red-600">
-                {isRecording ? "● Recording..." : "Recording stopped"}
-              </span>
-              <span className="text-lg font-mono font-bold text-slate-800">{secondsLeft}s</span>
-            </div>
+            <p className="text-center font-bold text-sm text-[#0b162c]">{t.noMiddleman}</p>
 
-            {/* Simple animated waveform bars */}
-            {isRecording && (
-              <div className="flex items-center justify-center gap-1.5 h-12 bg-slate-100 rounded-xl p-2">
-                {[1, 2, 3, 4, 5, 6, 7].map((bar) => (
-                  <div
-                    key={bar}
-                    className="w-2 bg-teal-700 rounded-full animate-pulse"
-                    style={{ height: `${20 + ((bar * 17) % 28)}px` }}
-                  />
+            {/* Demo Mode Strip */}
+            <div className="awaaz-card p-4 space-y-3">
+              <p className="text-xs font-black uppercase tracking-wider text-[#b45309]">
+                Demo Mode — Try 3 Sample Complaints
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {DEMO_SAMPLES.map((sample) => (
+                  <button
+                    key={sample.id}
+                    onClick={() => {
+                      setLang(sample.language);
+                      runExtraction(sample.transcript);
+                    }}
+                    className="awaaz-btn bg-[#fef3c7] text-[#0b162c] p-3 text-xs text-left"
+                  >
+                    ▶ {sample.label}
+                  </button>
                 ))}
               </div>
-            )}
+            </div>
+          </div>
+        )}
+
+        {/* STEP 3a: RECORDING (Deep Navy) */}
+        {step === "recording" && (
+          <div className="max-w-md mx-auto awaaz-card-dark p-6 space-y-6">
+            <div className="flex justify-between items-center">
+              <span className="px-2.5 py-1 border-2 border-white text-xs font-black uppercase">
+                🎤 {isRecording ? "LISTENING" : "READY"}
+              </span>
+              <span className="text-xs font-mono text-slate-300">{secondsLeft}s left</span>
+            </div>
+
+            <div className="text-center space-y-4">
+              <p className="text-5xl font-black font-mono tracking-wider">{formattedTimer}</p>
+              <div className="w-36 h-36 mx-auto bg-[#3b82f6] border-3 border-black flex flex-col items-center justify-center gap-1">
+                <span className="text-3xl">🎤</span>
+                <span className="text-xs font-black uppercase">{isRecording ? "LISTENING" : "PAUSED"}</span>
+              </div>
+
+              {isRecording && (
+                <div className="flex items-center justify-center gap-1.5 h-10">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((bar) => (
+                    <div
+                      key={bar}
+                      className="w-1.5 bg-[#f5a623] animate-pulse"
+                      style={{ height: `${14 + ((bar * 19) % 26)}px` }}
+                    />
+                  ))}
+                </div>
+              )}
+              <p className="text-sm text-slate-200">Speak clearly. You can pause and continue.</p>
+            </div>
 
             {micError && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-800">
-                {micError}
-              </div>
+              <div className="p-3 bg-[#991b1b] border-2 border-black text-xs font-bold text-white">{micError}</div>
             )}
             {statusNote && (
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900">
-                {statusNote}
-              </div>
+              <div className="p-3 bg-[#fef3c7] border-2 border-black text-xs font-bold text-black">{statusNote}</div>
             )}
 
-            <div className="p-3 rounded-xl bg-slate-100 min-h-20 text-base text-slate-900">
-              {transcript || "Listening... speak clearly in Hindi, English, Tamil, Bengali, or Hinglish."}
+            <div className="p-3 bg-white text-black border-2 border-black min-h-[70px] text-sm font-semibold">
+              {transcript || "Live transcript will appear here..."}
             </div>
 
             {showTypeBox && (
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <textarea
                   rows={3}
                   value={transcript}
                   onChange={(e) => setTranscript(e.target.value)}
                   placeholder="Type your complaint here..."
-                  className="w-full p-3 rounded-xl border border-slate-300 text-base"
+                  className="w-full p-3 bg-white text-black border-2 border-black text-sm font-semibold"
                 />
                 <button
                   onClick={() => runExtraction(transcript)}
-                  disabled={!transcript.trim() || loading}
-                  className="w-full py-3 rounded-xl bg-teal-800 text-white font-bold"
+                  disabled={!transcript.trim()}
+                  className="awaaz-btn w-full py-3 bg-[#f5a623] text-black text-sm"
                 >
-                  Continue
+                  Continue →
                 </button>
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-3">
               {isRecording ? (
-                <button
-                  onClick={finishRecording}
-                  className="col-span-2 py-4 rounded-xl bg-red-600 text-white text-lg font-bold"
-                >
+                <button onClick={finishRecording} className="awaaz-btn w-full py-3.5 bg-[#f5a623] text-black text-base">
                   ⏹ {t.stopBtn}
                 </button>
               ) : (
-                <>
-                  <button
-                    onClick={startRecording}
-                    className="py-3 rounded-xl border border-slate-300 font-bold"
-                  >
-                    Re-record
-                  </button>
-                  <button
-                    onClick={() => setShowTypeBox(true)}
-                    className="py-3 rounded-xl border border-slate-300 font-bold"
-                  >
-                    {t.typeInsteadBtn}
-                  </button>
-                </>
+                <button onClick={startRecording} className="awaaz-btn w-full py-3 bg-[#f5a623] text-black text-sm">
+                  🎤 Speak Again
+                </button>
               )}
+              <button
+                onClick={() => {
+                  stopMedia();
+                  setStep("home");
+                }}
+                className="awaaz-btn w-full py-3 bg-[#0b162c] text-white border-white text-sm"
+              >
+                ✕ Cancel
+              </button>
             </div>
-          </main>
+          </div>
         )}
 
-        {/* STEP: EMERGENCY 112 */}
-        {step === "emergency" && (
-          <main className="bg-red-50 rounded-2xl border-2 border-red-600 p-6 space-y-5 text-center">
-            <h2 className="text-2xl font-extrabold text-red-800">Emergency Detected</h2>
-            <p className="text-base text-red-900 font-medium">
-              Your message mentions an immediate danger. Please call emergency services right now.
+        {/* STEP 3b: LOADING */}
+        {step === "loading" && (
+          <div className="max-w-md mx-auto awaaz-card p-8 text-center space-y-4">
+            <div className="w-12 h-12 mx-auto border-4 border-black border-t-[#f5a623] rounded-full animate-spin" />
+            <h2 className="text-2xl font-black">Writing down your words...</h2>
+            <p className="text-sm text-slate-600 font-medium">
+              Understanding your complaint and finding the right department.
             </p>
-            <a
-              href="tel:112"
-              className="block w-full py-5 rounded-2xl bg-red-600 text-white text-2xl font-extrabold shadow"
-            >
-              📞 Call 112 Now
-            </a>
-            <p className="text-sm text-red-800">Police: 100 | Fire: 101 | Ambulance: 108</p>
-            <button
-              onClick={() => setStep("home")}
-              className="w-full py-3 rounded-xl border border-red-400 text-red-900 font-bold"
-            >
-              Back to Home
-            </button>
-          </main>
+          </div>
         )}
 
-        {/* STEP: CLARIFY (MAX 3 QUESTIONS) */}
+        {/* STEP 5: CLARIFYING QUESTION (Deep Navy) */}
         {step === "clarify" && draft && (
-          <main className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
-            <p className="text-xs font-bold uppercase text-teal-800">
-              Question {questionsAsked + 1} of {Math.min(3, questionsAsked + draft.missing_fields.length)}
-            </p>
-            <h2 className="text-xl font-bold text-slate-900">
+          <div className="max-w-md mx-auto awaaz-card-dark p-6 space-y-5">
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase text-slate-300">
+                Question {questionsAsked + 1} of {Math.min(3, questionsAsked + draft.missing_fields.length)}
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {[0, 1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className={`h-2 ${i <= questionsAsked ? "bg-[#f5a623]" : "bg-slate-600"}`}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <h2 className="text-2xl font-black leading-snug">
               {draft.missing_fields[0] === "location"
                 ? t.askLocation
                 : draft.missing_fields[0] === "duration"
                 ? t.askDuration
                 : t.askUrgency}
             </h2>
+
             <input
               type="text"
               value={clarifyAnswer}
               onChange={(e) => setClarifyAnswer(e.target.value)}
-              placeholder="Type answer (e.g. Ward 12 or 4 days)"
-              className="w-full p-3.5 rounded-xl border-2 border-slate-300 text-lg"
+              placeholder="e.g. Ward 12, Rampur or 4 days"
+              className="w-full p-3.5 bg-white text-black border-3 border-black text-base font-bold"
             />
-            <div className="flex gap-3">
-              <button
-                onClick={submitClarification}
-                className="flex-1 py-3.5 rounded-xl bg-teal-800 text-white font-bold text-lg"
-              >
-                Next
+
+            <div className="grid grid-cols-2 gap-3">
+              <button onClick={submitClarification} className="awaaz-btn py-3.5 bg-[#f5a623] text-black text-sm">
+                Next →
               </button>
               <button
                 onClick={() => goToReview(draft)}
-                className="py-3.5 px-4 rounded-xl border border-slate-300 text-slate-700 font-semibold"
+                className="awaaz-btn py-3.5 bg-white text-black text-sm"
               >
                 Skip
               </button>
             </div>
-          </main>
+          </div>
         )}
 
-        {/* STEP: REVIEW CASE CARD */}
+        {/* STEP 6: REVIEW CASE CARD */}
         {step === "review" && draft && (
-          <main className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-extrabold text-teal-900">Review Your Case</h2>
+          <div className="max-w-md mx-auto awaaz-card p-6 space-y-5">
+            <div className="flex items-center justify-between border-b-2 border-black pb-3">
+              <h2 className="text-2xl font-black">Is this correct?</h2>
               {draft.needs_human_review && (
-                <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-bold">
-                  Human Reviewer Flagged
+                <span className="px-2 py-1 bg-[#fef3c7] border-2 border-black text-[10px] font-black uppercase">
+                  Human Review
                 </span>
               )}
             </div>
 
             {draft.secondary_department && (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 space-y-2">
-                <p className="text-sm font-bold text-amber-900">Two departments could apply. Choose one:</p>
-                <div className="flex flex-col gap-2">
+              <div className="p-3 bg-[#fef3c7] border-2 border-black space-y-2">
+                <p className="text-xs font-black uppercase">Two departments could apply. Choose one:</p>
+                <div className="grid grid-cols-2 gap-2">
                   {[draft.department, draft.secondary_department].map((dept) => (
                     <button
                       key={dept}
                       onClick={() => setDraft({ ...draft, department: dept, secondary_department: null })}
-                      className="p-2 rounded-lg bg-white border border-amber-400 text-left text-sm font-semibold"
+                      className="awaaz-btn p-2 bg-white text-black text-xs"
                     >
                       {dept}
                     </button>
@@ -515,11 +548,11 @@ export default function AwaazFlow() {
               </div>
             )}
 
-            <div className="space-y-3 text-base">
+            <div className="space-y-2.5">
               {[
-                { label: "Category", key: "category_label", val: draft.category_label },
+                { label: "Problem", key: "category_label", val: draft.category_label },
                 { label: "Location", key: "location", val: draft.location },
-                { label: "Duration", key: "duration", val: draft.duration },
+                { label: "How long", key: "duration", val: draft.duration },
                 { label: "Department", key: "department", val: draft.department },
                 { label: "Urgency", key: "urgency", val: draft.urgency },
               ].map((item) => {
@@ -527,77 +560,108 @@ export default function AwaazFlow() {
                 return (
                   <div
                     key={item.key}
-                    className={`p-3 rounded-xl border-2 ${
-                      ok ? "border-emerald-500 bg-emerald-50" : "border-amber-500 bg-amber-50"
-                    }`}
+                    className={`p-2.5 border-2 border-black ${ok ? "bg-[#ecfdf5]" : "bg-[#fef3c7]"}`}
                   >
-                    <div className="flex justify-between text-xs font-bold uppercase text-slate-600">
+                    <div className="flex justify-between text-[10px] font-black uppercase text-slate-600">
                       <span>{item.label}</span>
-                      <span>{ok ? "Confirmed" : "Needs checking"}</span>
+                      <span>{ok ? "✓ Confirmed" : "⚠ Needs Checking"}</span>
                     </div>
                     <input
                       value={item.val}
                       onChange={(e) => setDraft({ ...draft, [item.key]: e.target.value })}
-                      className="w-full bg-transparent font-bold text-lg text-slate-900 focus:outline-none mt-1"
+                      className="w-full bg-transparent font-black text-base text-black focus:outline-none mt-0.5"
                     />
                   </div>
                 );
               })}
             </div>
 
-            <p className="text-sm font-semibold text-slate-700">{t.confirmPrompt}</p>
+            <p className="text-xs font-bold text-slate-700">{t.confirmPrompt}</p>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-3">
               <button
                 onClick={confirmAndCreateCase}
-                disabled={loading}
-                className="py-4 rounded-xl bg-emerald-700 text-white text-lg font-bold"
+                className="awaaz-btn w-full py-3.5 bg-[#f5a623] text-black text-base"
               >
-                ✓ Yes, Submit
+                ✓ Yes, Create Case
               </button>
-              <button
-                onClick={startRecording}
-                className="py-4 rounded-xl border-2 border-slate-300 text-slate-800 font-bold"
-              >
-                Re-record
+              <button onClick={startRecording} className="awaaz-btn w-full py-3 bg-white text-black text-sm">
+                ✎ No, Re-record
               </button>
             </div>
-          </main>
+          </div>
         )}
 
-        {/* STEP: CASE CREATED */}
+        {/* STEP 7: CASE CREATED (Emerald + Receipt Ticket) */}
         {step === "created" && draft && (
-          <main className="bg-white rounded-2xl shadow-sm border-2 border-emerald-600 p-6 space-y-5 text-center">
-            <p className="text-sm font-bold uppercase text-emerald-700">Complaint Registered</p>
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
-              <p className="text-xs text-slate-600">Your Case ID</p>
-              <p className="text-3xl font-extrabold tracking-wider text-emerald-900 mt-1">{createdCode}</p>
+          <div className="max-w-md mx-auto border-3 border-black bg-[#14532d] text-white p-6 space-y-5 shadow-[6px_6px_0_#000]">
+            <div className="text-center space-y-2">
+              <span className="inline-flex w-12 h-12 rounded-full bg-[#86efac] text-black font-black text-xl items-center justify-center border-2 border-black">
+                ✓
+              </span>
+              <h2 className="text-xl font-black">Your complaint has been recorded.</h2>
             </div>
-            <div className="text-left space-y-2 text-sm text-slate-700">
-              <p><strong>Responsible Office:</strong> {draft.department}</p>
-              <p><strong>Expected Resolution:</strong> {draft.expected_resolution}</p>
+
+            {/* Receipt Ticket */}
+            <div className="awaaz-ticket text-black p-4 space-y-2 text-center">
+              <p className="text-[11px] font-black uppercase tracking-widest text-slate-600">
+                Official Grievance Ticket
+              </p>
+              <p className="text-3xl font-black font-mono tracking-wider">{createdCode}</p>
+              <div className="border-t-2 border-dashed border-black pt-2 text-left text-xs space-y-1 font-bold">
+                <p>Department: {draft.department}</p>
+                <p>Location: {draft.location || "Not specified"}</p>
+                <p>Expected Reply: {draft.expected_resolution}</p>
+              </div>
+              <button
+                onClick={() => speakCaseCode(createdCode, t.speechLang)}
+                className="awaaz-btn w-full mt-2 py-2 bg-[#0b162c] text-white text-xs"
+              >
+                🔊 Reading ID Aloud
+              </button>
             </div>
-            <button
-              onClick={() => speakCaseCode(createdCode, t.speechLang)}
-              className="w-full py-3 rounded-xl border-2 border-teal-800 text-teal-900 font-bold"
-            >
-              🔊 Speak Case ID Again
-            </button>
-            <div className="grid grid-cols-2 gap-3">
+
+            <div className="space-y-3">
               <Link
                 href={`/status?code=${createdCode}`}
-                className="py-3 rounded-xl bg-teal-800 text-white font-bold"
+                className="awaaz-btn block w-full py-3.5 bg-[#f5a623] text-black text-center text-sm"
               >
-                {t.checkStatusBtn}
+                🔍 {t.checkStatusBtn}
               </Link>
               <button
                 onClick={() => setStep("home")}
-                className="py-3 rounded-xl border border-slate-300 font-bold"
+                className="awaaz-btn w-full py-3 bg-[#0b162c] text-white text-sm"
               >
-                New Complaint
+                🎤 File Another Complaint
               </button>
             </div>
-          </main>
+          </div>
+        )}
+
+        {/* STEP 10: EMERGENCY 112 */}
+        {step === "emergency" && (
+          <div className="max-w-md mx-auto awaaz-card-dark p-6 space-y-4 text-center">
+            <div className="bg-[#991b1b] border-2 border-black p-4">
+              <h2 className="text-xl font-black text-white">
+                ⚠ If there is immediate danger, call emergency services now.
+              </h2>
+            </div>
+            <a href="tel:112" className="awaaz-btn block w-full py-4 bg-[#b91c1c] text-white text-lg">
+              📞 CALL 112 · EMERGENCY
+            </a>
+            <a href="tel:100" className="awaaz-btn block w-full py-3 bg-black text-white text-sm">
+              📞 CALL POLICE · 100
+            </a>
+            <a href="tel:101" className="awaaz-btn block w-full py-3 bg-black text-white text-sm">
+              📞 CALL FIRE · 101
+            </a>
+            <a href="tel:108" className="awaaz-btn block w-full py-3 bg-black text-white text-sm">
+              📞 CALL AMBULANCE · 108
+            </a>
+            <button onClick={() => setStep("home")} className="awaaz-btn w-full py-3 bg-white text-black text-xs">
+              I am safe. Continue my complaint
+            </button>
+          </div>
         )}
       </div>
     </div>
